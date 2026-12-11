@@ -47,13 +47,21 @@ function init() {
   const savedFolders = localStorage.getItem('pastel_folders');
 
   if (savedMemos) {
-    memos = JSON.parse(savedMemos);
-    memos.forEach(m => {
-      if (!Array.isArray(m.checklist)) m.checklist = [];
-    });
+    try {
+      memos = JSON.parse(savedMemos);
+      memos.forEach(m => {
+        if (!Array.isArray(m.checklist)) m.checklist = [];
+      });
+    } catch (e) {
+      memos = [];
+    }
   }
   if (savedFolders) {
-    folders = JSON.parse(savedFolders);
+    try {
+      folders = JSON.parse(savedFolders);
+    } catch (e) {
+      folders = [];
+    }
   } else {
     folders = [
       { id: 'folder-work', name: '仕事・勉強' },
@@ -207,13 +215,11 @@ function applyFormat(command, value = null) {
   updateActiveMemo();
 }
 
-// 太字
 boldBtn.addEventListener('mousedown', (e) => {
-  e.preventDefault(); // 選択範囲を解除させない
+  e.preventDefault();
   applyFormat('bold');
 });
 
-// 文字色変更
 textColorBtns.forEach(btn => {
   btn.addEventListener('mousedown', (e) => {
     e.preventDefault();
@@ -221,16 +227,13 @@ textColorBtns.forEach(btn => {
   });
 });
 
-// 蛍光ペン（背景ハイライト）
 markerBtns.forEach(btn => {
   btn.addEventListener('mousedown', (e) => {
     e.preventDefault();
-    const bg = btn.dataset.bg;
-    applyFormat('hiliteColor', bg);
+    applyFormat('hiliteColor', btn.dataset.bg);
   });
 });
 
-// 外部からテキストを貼り付けたときに余計な背景色やフォントが混ざるのを防ぐ
 contentInput.addEventListener('paste', (e) => {
   e.preventDefault();
   const text = (e.clipboardData || window.clipboardData).getData('text/plain');
@@ -281,13 +284,11 @@ function renderChecklist(memo) {
   });
 }
 
-// 最終更新日時の更新ヘルパー
 function touchUpdatedAt(memo) {
   memo.updatedAt = new Date().toLocaleString('ja-JP');
   updatedAtEl.textContent = `最終更新: ${memo.updatedAt}`;
 }
 
-// チェックリスト項目の追加
 function addCheckItem() {
   if (!activeMemoId) return;
   const text = newCheckInput.value.trim();
@@ -310,7 +311,6 @@ function addCheckItem() {
   renderList(searchInput.value);
 }
 
-// 〇クリックで完了・未完了を切り替え
 function toggleCheckItem(itemId) {
   if (!activeMemoId) return;
   const memo = memos.find(m => m.id === activeMemoId);
@@ -326,7 +326,6 @@ function toggleCheckItem(itemId) {
   }
 }
 
-// チェックリスト項目の削除
 function deleteCheckItem(itemId) {
   if (!activeMemoId) return;
   const memo = memos.find(m => m.id === activeMemoId);
@@ -360,7 +359,7 @@ function renderList(filterText = '') {
 
     const keyword = filterText.toLowerCase();
     const inChecklist = Array.isArray(memo.checklist) &&
-      memo.checklist.some(item => item.text.toLowerCase().includes(keyword));
+      memo.checklist.some(item => (item.text || '').toLowerCase().includes(keyword));
 
     return (
       (memo.title || '').toLowerCase().includes(keyword) ||
@@ -417,14 +416,13 @@ function selectMemo(id) {
     emptyState.classList.add('hidden');
     titleInput.value = memo.title || '';
 
-    // 装飾HTMLがあれば復元し、旧バージョンデータの場合はテキストから変換
     if (typeof memo.contentHtml === 'string') {
       contentInput.innerHTML = memo.contentHtml;
     } else {
       contentInput.innerHTML = memo.content ? escapeHtml(memo.content) : '';
     }
 
-    updatedAtEl.textContent = `最終更新: ${memo.updatedAt}`;
+    updatedAtEl.textContent = `最終更新: ${memo.updatedAt || '-'}`;
     memoFolderSelect.value = memo.folderId || '';
     applyPaperStyle(memo.paperStyle || 'plain');
     renderChecklist(memo);
@@ -465,7 +463,6 @@ function updateActiveMemo() {
   const memo = memos.find(m => m.id === activeMemoId);
   if (memo) {
     memo.title = titleInput.value;
-    // 完全に空になったときは<br>だけ残る現象を防いでプレースホルダーを表示させる
     if (contentInput.innerHTML === '<br>') {
       contentInput.innerHTML = '';
     }
@@ -544,19 +541,27 @@ exportBtn.addEventListener('click', () => {
   URL.revokeObjectURL(url);
 });
 
-// --- JSON読み込み機能 ---
+// --- JSON読み込み機能（スマホ・iOS対応強化版） ---
 importBtn.addEventListener('click', () => {
+  importFileInput.value = ''; // 同じファイルを再選択できるように先にリセット
   importFileInput.click();
 });
 
 importFileInput.addEventListener('change', (e) => {
-  const file = e.target.files[0];
+  const file = e.target.files && e.target.files[0];
   if (!file) return;
 
   const reader = new FileReader();
   reader.onload = (event) => {
     try {
-      const parsed = JSON.parse(event.target.result);
+      // スマホ経由で付きやすいBOM（目に見えない先頭文字）を除去
+      const rawText = (event.target.result || '').replace(/^\uFEFF/, '').trim();
+      if (!rawText) {
+        alert('ファイルの中身が空です。iCloud Driveなどにダウンロードが完了しているか確認してください。');
+        return;
+      }
+
+      const parsed = JSON.parse(rawText);
       let importedMemos = [];
       let importedFolders = [];
 
@@ -570,20 +575,31 @@ importFileInput.addEventListener('change', (e) => {
         return;
       }
 
-      importedMemos.forEach(m => {
-        if (!Array.isArray(m.checklist)) m.checklist = [];
-      });
+      // 各メモのデータを安全な形に整える
+      importedMemos = importedMemos.map((m, idx) => ({
+        id: String(m.id || `${Date.now()}-${idx}`),
+        title: m.title || '',
+        content: m.content || '',
+        contentHtml: typeof m.contentHtml === 'string' ? m.contentHtml : (m.content ? escapeHtml(m.content) : ''),
+        folderId: m.folderId || '',
+        paperStyle: m.paperStyle || 'plain',
+        checklist: Array.isArray(m.checklist) ? m.checklist : [],
+        updatedAt: m.updatedAt || new Date().toLocaleString('ja-JP')
+      }));
 
-      if (confirm('現在のデータに読み込んだデータを追加しますか？\n（「キャンセル」を押すと現在のデータは上書きされます）')) {
-        const existingFolderIds = new Set(folders.map(f => f.id));
+      if (confirm(`JSONから ${importedMemos.length} 件のメモが見つかりました。\n現在のデータに「追加」しますか？\n（「キャンセル」を押すと現在のデータは上書きされます）`)) {
+        const existingFolderIds = new Set(folders.map(f => String(f.id)));
         importedFolders.forEach(f => {
-          if (!existingFolderIds.has(f.id)) folders.push(f);
+          if (f && f.id && !existingFolderIds.has(String(f.id))) {
+            folders.push({ id: String(f.id), name: f.name || '無題フォルダ' });
+          }
         });
-        const existingMemoIds = new Set(memos.map(m => m.id));
+
+        const existingMemoIds = new Set(memos.map(m => String(m.id)));
         const newMemos = importedMemos.filter(m => !existingMemoIds.has(m.id));
         memos = [...newMemos, ...memos];
       } else {
-        folders = importedFolders;
+        folders = importedFolders.map(f => ({ id: String(f.id), name: f.name || '無題フォルダ' }));
         memos = importedMemos;
       }
 
@@ -593,13 +609,18 @@ importFileInput.addEventListener('change', (e) => {
       renderFolders();
       updateFolderSelectOptions();
       selectMemo(null);
-      alert('JSONファイルを読み込みました！');
+      alert(`${importedMemos.length} 件のメモを読み込みました！`);
     } catch (err) {
-      alert('ファイルの読み込みに失敗しました。正しいJSONファイルか確認してください。');
+      alert('ファイルの読み込みに失敗しました。\n詳細: ' + err.message);
     }
     importFileInput.value = '';
   };
-  reader.readAsText(file);
+
+  reader.onerror = () => {
+    alert('ファイルの読み取り中にエラーが発生しました。');
+  };
+
+  reader.readAsText(file, 'UTF-8');
 });
 
 // アプリ起動
