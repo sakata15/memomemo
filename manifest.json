@@ -1,6 +1,6 @@
 {
-  "name": "Pastel Memo",
-  "short_name": "Memo",
+  "name": "memomo",
+  "short_name": "memomo",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#FFF9FA",

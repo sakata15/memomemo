@@ -140,7 +140,6 @@ addFolderBtn.addEventListener('click', () => {
   renderFolders();
   updateFolderSelectOptions();
 
-  // メモ編集中ならプルダウンの選択状態を維持
   if (activeMemoId) {
     const memo = memos.find(m => m.id === activeMemoId);
     if (memo) memoFolderSelect.value = memo.folderId || '';
@@ -184,14 +183,12 @@ function renderList(filterText = '') {
   memoListEl.innerHTML = '';
 
   const filteredMemos = memos.filter(memo => {
-    // フォルダ絞り込み
     if (selectedFolderId === 'uncategorized') {
       if (memo.folderId) return false;
     } else if (selectedFolderId !== 'all') {
       if (memo.folderId !== selectedFolderId) return false;
     }
 
-    // キーワード検索
     const keyword = filterText.toLowerCase();
     return (
       memo.title.toLowerCase().includes(keyword) ||
@@ -345,7 +342,7 @@ exportBtn.addEventListener('click', () => {
   const a = document.createElement('a');
   const dateStr = new Date().toISOString().slice(0, 10);
   a.href = url;
-  a.download = `pastel_memo_${dateStr}.json`;
+  a.download = `memomo_${dateStr}.json`;
   a.click();
 
   URL.revokeObjectURL(url);
@@ -368,10 +365,8 @@ importFileInput.addEventListener('change', (e) => {
       let importedFolders = [];
 
       if (Array.isArray(parsed)) {
-        // 旧バージョン形式のJSON
         importedMemos = parsed;
       } else if (parsed && Array.isArray(parsed.memos)) {
-        // フォルダ対応版JSON
         importedMemos = parsed.memos;
         importedFolders = Array.isArray(parsed.folders) ? parsed.folders : [];
       } else {
@@ -380,12 +375,10 @@ importFileInput.addEventListener('change', (e) => {
       }
 
       if (confirm('現在のデータに読み込んだデータを追加しますか？\n（「キャンセル」を押すと現在のデータは上書きされます）')) {
-        // フォルダをマージ
         const existingFolderIds = new Set(folders.map(f => f.id));
         importedFolders.forEach(f => {
           if (!existingFolderIds.has(f.id)) folders.push(f);
         });
-        // メモをマージ
         const existingMemoIds = new Set(memos.map(m => m.id));
         const newMemos = importedMemos.filter(m => !existingMemoIds.has(m.id));
         memos = [...newMemos, ...memos];
@@ -417,13 +410,11 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
       .then((registration) => {
-        // 起動時に更新がないかチェック
         registration.update();
       })
       .catch((err) => console.error('Service Worker 登録失敗:', err));
   });
 
-  // 新しいService Workerに切り替わったら自動リロードして最新画面を反映
   let refreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!refreshing) {
