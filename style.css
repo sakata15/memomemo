@@ -1,0 +1,454 @@
+/* やさしいピンクのカラーパレット定義 */
+:root {
+  --bg-main: #FFF9FA;        /* とても淡い桜色（メイン背景） */
+  --bg-sidebar: #FDF0F3;     /* やわらかいベビーピンク（サイドバー） */
+  --bg-hover: #FBE2E8;       /* ホバー時のピンク */
+  --bg-active: #F7D1DC;      /* 選択中のピンク */
+  --accent-color: #E88D9E;   /* くすみピンク（ボタン・アクセント） */
+  --accent-hover: #DF778B;   /* ボタンホバー時 */
+  --text-main: #4A3B3E;      /* 焦げ茶に近い柔らかなグレー（文字色） */
+  --text-muted: #8E787C;     /* 控えめな文字色 */
+  --border-color: #F2D8DF;   /* 境界線・ノートの線 */
+  --danger-color: #E06C75;   /* 削除ボタン用 */
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+}
+
+body {
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  height: 100vh;
+  overflow: hidden;
+}
+
+.app-container {
+  display: flex;
+  height: 100%;
+}
+
+/* サイドバー */
+.sidebar {
+  width: 300px;
+  background-color: var(--bg-sidebar);
+  border-right: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+}
+
+.sidebar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.sidebar-header h1 {
+  font-size: 1.2rem;
+  color: var(--text-main);
+}
+
+/* ボタン共通 */
+.btn {
+  border: none;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.1s;
+  font-weight: bold;
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.primary-btn {
+  background-color: var(--accent-color);
+  color: #fff;
+}
+
+.primary-btn:hover {
+  background-color: var(--accent-hover);
+}
+
+.secondary-btn {
+  background-color: #fff;
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
+  flex: 1;
+}
+
+.secondary-btn:hover {
+  background-color: var(--bg-hover);
+}
+
+.danger-btn {
+  background-color: transparent;
+  color: var(--danger-color);
+  border: 1px solid var(--danger-color);
+}
+
+.danger-btn:hover {
+  background-color: var(--danger-color);
+  color: #fff;
+}
+
+/* JSONボタンエリア */
+.json-actions {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+/* フォルダセクション */
+.folder-section {
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.section-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+  font-weight: bold;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.icon-btn {
+  background: #fff;
+  border: 1px solid var(--border-color);
+  color: var(--accent-color);
+  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  font-weight: bold;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-btn:hover {
+  background-color: var(--bg-hover);
+}
+
+.folder-list {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 96px;
+  overflow-y: auto;
+}
+
+.folder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  background-color: rgba(255, 255, 255, 0.7);
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.folder-chip:hover {
+  background-color: var(--bg-hover);
+}
+
+.folder-chip.active {
+  background-color: var(--accent-color);
+  color: #fff;
+  border-color: var(--accent-color);
+}
+
+.folder-delete {
+  font-size: 0.75rem;
+  opacity: 0.7;
+  margin-left: 2px;
+}
+
+.folder-delete:hover {
+  opacity: 1;
+}
+
+/* 検索ボックス */
+.search-box {
+  margin-bottom: 12px;
+}
+
+.search-box input {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background-color: #fff;
+  color: var(--text-main);
+  font-size: 16px; /* iOS自動ズーム防止 */
+  outline: none;
+}
+
+.search-box input:focus {
+  border-color: var(--accent-color);
+}
+
+/* メモ一覧 */
+.memo-list {
+  list-style: none;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.memo-item {
+  padding: 12px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  background-color: rgba(255, 255, 255, 0.6);
+  border: 1px solid transparent;
+  transition: all 0.2s;
+}
+
+.memo-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.memo-item.active {
+  background-color: var(--bg-active);
+  border-color: var(--accent-color);
+}
+
+.memo-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.memo-item-title {
+  font-weight: bold;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.memo-item-badge {
+  font-size: 0.7rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background-color: #fff;
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.memo-item-preview {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* エディタエリア */
+.editor-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 28px 36px;
+  background-color: var(--bg-main);
+}
+
+.editor-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.editor-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+#memo-title {
+  flex: 1;
+  font-size: 1.4rem;
+  font-weight: bold;
+  border: none;
+  border-bottom: 2px solid var(--border-color);
+  background: transparent;
+  color: var(--text-main);
+  padding: 6px 0;
+  outline: none;
+}
+
+#memo-title:focus {
+  border-bottom-color: var(--accent-color);
+}
+
+/* ツールバー */
+.editor-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed var(--border-color);
+}
+
+.memo-meta {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.toolbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+
+.toolbar-select {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background-color: #fff;
+  color: var(--text-main);
+  font-size: 0.85rem;
+  outline: none;
+  cursor: pointer;
+}
+
+/* 用紙スタイル切り替えボタン */
+.paper-switcher {
+  display: inline-flex;
+  background-color: var(--bg-sidebar);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.paper-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.paper-btn.active {
+  background-color: #fff;
+  color: var(--text-main);
+  font-weight: bold;
+  box-shadow: 0 1px 2px rgba(74, 59, 62, 0.08);
+}
+
+/* 本文エリアと背景パターン（無地・罫線・方眼） */
+#memo-content {
+  flex: 1;
+  width: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  resize: none;
+  background-color: #FFFCFD;
+  color: var(--text-main);
+  font-size: 16px;      /* iOS自動ズーム防止 & 行間と揃える基準 */
+  line-height: 28px;    /* 罫線・方眼のピッチと完全一致させる */
+  padding: 14px 16px;
+  outline: none;
+  background-attachment: local; /* スクロールと一緒に線も動く */
+}
+
+/* 無地 */
+#memo-content.paper-plain {
+  background-image: none;
+}
+
+/* 罫線（28px間隔の横線） */
+#memo-content.paper-lined {
+  background-image: linear-gradient(
+    to bottom,
+    transparent 27px,
+    #F3D5DD 27px,
+    #F3D5DD 28px
+  );
+  background-size: 100% 28px;
+  background-position: 0 14px; /* 上paddingと合わせる */
+}
+
+/* 方眼（28px四方のマス目） */
+#memo-content.paper-grid {
+  background-image:
+    linear-gradient(to right, #F5DCE3 1px, transparent 1px),
+    linear-gradient(to bottom, #F5DCE3 1px, transparent 1px);
+  background-size: 28px 28px;
+  background-position: 16px 14px; /* 左右・上下paddingと合わせる */
+}
+
+.empty-state {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  color: var(--text-muted);
+  line-height: 1.8;
+}
+
+/* スマホ・タブレット縦向き対応 */
+@media (max-width: 720px) {
+  body {
+    overflow: auto;
+    height: auto;
+  }
+  .app-container {
+    flex-direction: column;
+    height: auto;
+    min-height: 100vh;
+  }
+  .sidebar {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--border-color);
+    max-height: 50vh;
+  }
+  .editor-area {
+    padding: 20px;
+    min-height: 55vh;
+  }
+  #memo-content {
+    min-height: 360px;
+  }
+}
