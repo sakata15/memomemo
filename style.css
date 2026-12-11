@@ -62,6 +62,7 @@ body {
   cursor: pointer;
   transition: background-color 0.2s, transform 0.1s;
   font-weight: bold;
+  white-space: nowrap;
 }
 
 .btn:active {
@@ -195,7 +196,7 @@ body {
   border-radius: 8px;
   background-color: #fff;
   color: var(--text-main);
-  font-size: 16px; /* iOS自動ズーム防止 */
+  font-size: 16px;
   outline: none;
 }
 
@@ -268,8 +269,9 @@ body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 28px 36px;
+  padding: 24px 36px;
   background-color: var(--bg-main);
+  overflow: hidden;
 }
 
 .editor-container {
@@ -375,28 +377,37 @@ body {
   box-shadow: 0 1px 2px rgba(74, 59, 62, 0.08);
 }
 
+/* 本文＋チェックリスト領域 */
+.editor-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
 /* 本文エリアと背景パターン（無地・罫線・方眼） */
 #memo-content {
   flex: 1;
+  min-height: 180px;
   width: 100%;
   border: 1px solid var(--border-color);
   border-radius: 10px;
-  resize: none;
+  resize: vertical;
   background-color: #FFFCFD;
   color: var(--text-main);
-  font-size: 16px;      /* iOS自動ズーム防止 & 行間と揃える基準 */
-  line-height: 28px;    /* 罫線・方眼のピッチと完全一致させる */
+  font-size: 16px;
+  line-height: 28px;
   padding: 14px 16px;
   outline: none;
-  background-attachment: local; /* スクロールと一緒に線も動く */
+  background-attachment: local;
 }
 
-/* 無地 */
 #memo-content.paper-plain {
   background-image: none;
 }
 
-/* 罫線（28px間隔の横線） */
 #memo-content.paper-lined {
   background-image: linear-gradient(
     to bottom,
@@ -405,16 +416,145 @@ body {
     #F3D5DD 28px
   );
   background-size: 100% 28px;
-  background-position: 0 14px; /* 上paddingと合わせる */
+  background-position: 0 14px;
 }
 
-/* 方眼（28px四方のマス目） */
 #memo-content.paper-grid {
   background-image:
     linear-gradient(to right, #F5DCE3 1px, transparent 1px),
     linear-gradient(to bottom, #F5DCE3 1px, transparent 1px);
   background-size: 28px 28px;
-  background-position: 16px 14px; /* 左右・上下paddingと合わせる */
+  background-position: 16px 14px;
+}
+
+/* チェックリストセクション */
+.checklist-section {
+  background-color: #FFFCFD;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.checklist-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.85rem;
+  font-weight: bold;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.checklist-progress {
+  font-size: 0.8rem;
+  color: var(--accent-color);
+}
+
+.checklist-input-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.checklist-input-row input {
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-size: 16px;
+  outline: none;
+}
+
+.checklist-input-row input:focus {
+  border-color: var(--accent-color);
+  background-color: #fff;
+}
+
+.checklist-items {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.check-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  transition: background-color 0.15s;
+}
+
+.check-item:hover {
+  background-color: var(--bg-sidebar);
+}
+
+/* 〇のチェックボタン */
+.check-circle {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--accent-color);
+  background-color: #fff;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: bold;
+  transition: all 0.15s;
+}
+
+.check-circle:hover {
+  background-color: var(--bg-hover);
+}
+
+.check-item.done .check-circle {
+  background-color: var(--accent-color);
+  border-color: var(--accent-color);
+}
+
+.check-item.done .check-circle::after {
+  content: "✓";
+}
+
+/* リスト項目のテキスト（直接編集可能） */
+.check-text {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 0.95rem;
+  outline: none;
+  padding: 2px 4px;
+}
+
+.check-item.done .check-text {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+/* リスト項目削除ボタン */
+.check-del-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 1rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  opacity: 0.6;
+}
+
+.check-del-btn:hover {
+  opacity: 1;
+  color: var(--danger-color);
+  background-color: var(--bg-hover);
 }
 
 .empty-state {
@@ -446,9 +586,13 @@ body {
   }
   .editor-area {
     padding: 20px;
-    min-height: 55vh;
+    min-height: 60vh;
+    overflow: visible;
+  }
+  .editor-body {
+    overflow: visible;
   }
   #memo-content {
-    min-height: 360px;
+    min-height: 220px;
   }
 }

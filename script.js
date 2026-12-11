@@ -23,6 +23,12 @@ const updatedAtEl = document.getElementById('updated-at');
 const memoFolderSelect = document.getElementById('memo-folder-select');
 const paperBtns = document.querySelectorAll('.paper-btn');
 
+// チェックリスト用DOM要素
+const newCheckInput = document.getElementById('new-check-input');
+const addCheckBtn = document.getElementById('add-check-btn');
+const checklistItemsEl = document.getElementById('checklist-items');
+const checklistProgressEl = document.getElementById('checklist-progress');
+
 // 初期化
 function init() {
   const savedMemos = localStorage.getItem('pastel_memos');
@@ -30,11 +36,14 @@ function init() {
 
   if (savedMemos) {
     memos = JSON.parse(savedMemos);
+    // 既存メモにchecklistプロパティがなければ空配列を補完
+    memos.forEach(m => {
+      if (!Array.isArray(m.checklist)) m.checklist = [];
+    });
   }
   if (savedFolders) {
     folders = JSON.parse(savedFolders);
   } else {
-    // 初期サンプルフォルダ
     folders = [
       { id: 'folder-work', name: '仕事・勉強' },
       { id: 'folder-private', name: 'プライベート' }
@@ -146,7 +155,7 @@ addFolderBtn.addEventListener('click', () => {
   }
 });
 
-// フォルダ削除（中のメモは「未分類」に移動）
+// フォルダ削除
 function deleteFolder(folderId, folderName) {
   if (!confirm(`フォルダ「${folderName}」を削除しますか？\n（中のメモは消えず「未分類」になります）`)) return;
 
@@ -178,6 +187,120 @@ function applyPaperStyle(style) {
   });
 }
 
+// チェックリストの描画
+function renderChecklist(memo) {
+  checklistItemsEl.innerHTML = '';
+  if (!memo) return;
+
+  const list = memo.checklist || [];
+  const doneCount = list.filter(item => item.done).length;
+  checklistProgressEl.textContent = list.length > 0 ? `${doneCount} / ${list.length} 完了` : '';
+
+  list.forEach(item => {
+    const li = document.createElement('li');
+    li.className = `check-item ${item.done ? 'done' : ''}`;
+
+    // 〇ボタン
+    const circleBtn = document.createElement('button');
+    circleBtn.type = 'button';
+    circleBtn.className = 'check-circle';
+    circleBtn.setAttribute('aria-label', item.done ? '未完了に戻す' : '完了にする');
+    circleBtn.onclick = () => toggleCheckItem(item.id);
+
+    // テキスト（クリックして直接編集可能）
+    const textInput = document.createElement('input');
+    textInput.type = 'text';
+    textInput.className = 'check-text';
+    textInput.value = item.text;
+    textInput.oninput = (e) => {
+      item.text = e.target.value;
+      touchUpdatedAt(memo);
+      saveToStorage();
+      renderList(searchInput.value);
+    };
+
+    // 削除ボタン
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'check-del-btn';
+    delBtn.textContent = '×';
+    delBtn.title = '項目を削除';
+    delBtn.onclick = () => deleteCheckItem(item.id);
+
+    li.appendChild(circleBtn);
+    li.appendChild(textInput);
+    li.appendChild(delBtn);
+    checklistItemsEl.appendChild(li);
+  });
+}
+
+// 最終更新日時の更新ヘルパー
+function touchUpdatedAt(memo) {
+  memo.updatedAt = new Date().toLocaleString('ja-JP');
+  updatedAtEl.textContent = `最終更新: ${memo.updatedAt}`;
+}
+
+// チェックリスト項目の追加
+function addCheckItem() {
+  if (!activeMemoId) return;
+  const text = newCheckInput.value.trim();
+  if (!text) return;
+
+  const memo = memos.find(m => m.id === activeMemoId);
+  if (!memo) return;
+
+  if (!Array.isArray(memo.checklist)) memo.checklist = [];
+  memo.checklist.push({
+    id: 'chk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+    text: text,
+    done: false
+  });
+
+  newCheckInput.value = '';
+  touchUpdatedAt(memo);
+  saveToStorage();
+  renderChecklist(memo);
+  renderList(searchInput.value);
+}
+
+// 〇クリックで完了・未完了を切り替え
+function toggleCheckItem(itemId) {
+  if (!activeMemoId) return;
+  const memo = memos.find(m => m.id === activeMemoId);
+  if (!memo || !memo.checklist) return;
+
+  const target = memo.checklist.find(i => i.id === itemId);
+  if (target) {
+    target.done = !target.done;
+    touchUpdatedAt(memo);
+    saveToStorage();
+    renderChecklist(memo);
+    renderList(searchInput.value);
+  }
+}
+
+// チェックリスト項目の削除
+function deleteCheckItem(itemId) {
+  if (!activeMemoId) return;
+  const memo = memos.find(m => m.id === activeMemoId);
+  if (!memo || !memo.checklist) return;
+
+  memo.checklist = memo.checklist.filter(i => i.id !== itemId);
+  touchUpdatedAt(memo);
+  saveToStorage();
+  renderChecklist(memo);
+  renderList(searchInput.value);
+}
+
+addCheckBtn.addEventListener('click', addCheckItem);
+newCheckInput.addEventListener('keydown', (e) => {
+  // 日本語変換中のEnterでは追加しない
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault();
+    addCheckItem();
+  }
+});
+
 // メモ一覧の描画
 function renderList(filterText = '') {
   memoListEl.innerHTML = '';
@@ -190,9 +313,13 @@ function renderList(filterText = '') {
     }
 
     const keyword = filterText.toLowerCase();
+    const inChecklist = Array.isArray(memo.checklist) &&
+      memo.checklist.some(item => item.text.toLowerCase().includes(keyword));
+
     return (
       memo.title.toLowerCase().includes(keyword) ||
-      memo.content.toLowerCase().includes(keyword)
+      memo.content.toLowerCase().includes(keyword) ||
+      inChecklist
     );
   });
 
@@ -217,7 +344,15 @@ function renderList(filterText = '') {
 
     const preview = document.createElement('div');
     preview.className = 'memo-item-preview';
-    preview.textContent = memo.content || '内容なし';
+    const checkCount = Array.isArray(memo.checklist) ? memo.checklist.length : 0;
+    if (memo.content) {
+      preview.textContent = memo.content;
+    } else if (checkCount > 0) {
+      const done = memo.checklist.filter(i => i.done).length;
+      preview.textContent = `☑️ リスト (${done}/${checkCount})`;
+    } else {
+      preview.textContent = '内容なし';
+    }
 
     li.appendChild(topRow);
     li.appendChild(preview);
@@ -238,6 +373,7 @@ function selectMemo(id) {
     updatedAtEl.textContent = `最終更新: ${memo.updatedAt}`;
     memoFolderSelect.value = memo.folderId || '';
     applyPaperStyle(memo.paperStyle || 'plain');
+    renderChecklist(memo);
   } else {
     editorContainer.classList.add('hidden');
     emptyState.classList.remove('hidden');
@@ -245,7 +381,7 @@ function selectMemo(id) {
   renderList(searchInput.value);
 }
 
-// 新規メモ作成（選択中のフォルダに自動分類）
+// 新規メモ作成
 addBtn.addEventListener('click', () => {
   const now = new Date().toLocaleString('ja-JP');
   const initialFolderId =
@@ -259,6 +395,7 @@ addBtn.addEventListener('click', () => {
     content: '',
     folderId: initialFolderId,
     paperStyle: 'plain',
+    checklist: [],
     updatedAt: now
   };
   memos.unshift(newMemo);
@@ -274,8 +411,7 @@ function updateActiveMemo() {
   if (memo) {
     memo.title = titleInput.value;
     memo.content = contentInput.value;
-    memo.updatedAt = new Date().toLocaleString('ja-JP');
-    updatedAtEl.textContent = `最終更新: ${memo.updatedAt}`;
+    touchUpdatedAt(memo);
     saveToStorage();
     renderList(searchInput.value);
   }
@@ -324,7 +460,7 @@ searchInput.addEventListener('input', (e) => {
   renderList(e.target.value);
 });
 
-// --- JSON書き出し機能（メモ＋フォルダ両方保存） ---
+// --- JSON書き出し機能 ---
 exportBtn.addEventListener('click', () => {
   if (memos.length === 0 && folders.length === 0) {
     alert('書き出すデータがありません。');
@@ -348,7 +484,7 @@ exportBtn.addEventListener('click', () => {
   URL.revokeObjectURL(url);
 });
 
-// --- JSON読み込み機能（旧形式の配列JSONにも対応） ---
+// --- JSON読み込み機能 ---
 importBtn.addEventListener('click', () => {
   importFileInput.click();
 });
@@ -373,6 +509,11 @@ importFileInput.addEventListener('change', (e) => {
         alert('無効なJSONフォーマットです。');
         return;
       }
+
+      // 読み込んだデータにもchecklist配列を保証
+      importedMemos.forEach(m => {
+        if (!Array.isArray(m.checklist)) m.checklist = [];
+      });
 
       if (confirm('現在のデータに読み込んだデータを追加しますか？\n（「キャンセル」を押すと現在のデータは上書きされます）')) {
         const existingFolderIds = new Set(folders.map(f => f.id));

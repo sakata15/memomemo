@@ -74,8 +74,26 @@
           </div>
         </div>
 
-        <!-- 本文エリア（クラス切り替えで無地・罫線・方眼に変化） -->
-        <textarea id="memo-content" class="paper-plain" placeholder="ここにメモを入力してください..."></textarea>
+        <!-- 本文＋チェックリストのスクロール領域 -->
+        <div class="editor-body">
+          <!-- 本文エリア -->
+          <textarea id="memo-content" class="paper-plain" placeholder="ここにメモを入力してください..."></textarea>
+
+          <!-- チェックリストエリア -->
+          <section class="checklist-section">
+            <div class="checklist-header">
+              <span>☑️ チェックリスト</span>
+              <span id="checklist-progress" class="checklist-progress"></span>
+            </div>
+
+            <div class="checklist-input-row">
+              <input type="text" id="new-check-input" placeholder="リスト項目を追加（Enterで追加）...">
+              <button type="button" id="add-check-btn" class="btn primary-btn">追加</button>
+            </div>
+
+            <ul id="checklist-items" class="checklist-items"></ul>
+          </section>
+        </div>
       </div>
 
       <!-- メモ未選択時のメッセージ -->
