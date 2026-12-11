@@ -74,10 +74,40 @@
           </div>
         </div>
 
+        <!-- 文字装飾・蛍光ペンツールバー -->
+        <div class="format-toolbar">
+          <!-- 太字 -->
+          <button type="button" id="bold-btn" class="format-btn" title="太字 (Ctrl+B)"><b>B</b></button>
+
+          <span class="toolbar-divider"></span>
+
+          <!-- 文字色 -->
+          <div class="color-group" title="文字色">
+            <span class="group-label">A</span>
+            <button type="button" class="color-dot text-dot" data-color="#4A3B3E" style="background-color: #4A3B3E;" title="標準（ダークブラウン）"></button>
+            <button type="button" class="color-dot text-dot" data-color="#D95D78" style="background-color: #D95D78;" title="ローズピンク"></button>
+            <button type="button" class="color-dot text-dot" data-color="#D64545" style="background-color: #D64545;" title="レッド"></button>
+            <button type="button" class="color-dot text-dot" data-color="#3B7DDD" style="background-color: #3B7DDD;" title="ブルー"></button>
+            <button type="button" class="color-dot text-dot" data-color="#2E9E6B" style="background-color: #2E9E6B;" title="グリーン"></button>
+          </div>
+
+          <span class="toolbar-divider"></span>
+
+          <!-- 蛍光ペン -->
+          <div class="color-group" title="蛍光ペン">
+            <span class="group-label">🖍️</span>
+            <button type="button" class="color-dot marker-dot clear-dot" data-bg="transparent" title="蛍光ペンを消す">✕</button>
+            <button type="button" class="color-dot marker-dot" data-bg="#FFF3A1" style="background-color: #FFF3A1;" title="イエローマーカー"></button>
+            <button type="button" class="color-dot marker-dot" data-bg="#FFD6E4" style="background-color: #FFD6E4;" title="ピンクマーカー"></button>
+            <button type="button" class="color-dot marker-dot" data-bg="#CCF5E1" style="background-color: #CCF5E1;" title="ミントマーカー"></button>
+            <button type="button" class="color-dot marker-dot" data-bg="#D4ECFF" style="background-color: #D4ECFF;" title="ブルーマーカー"></button>
+          </div>
+        </div>
+
         <!-- 本文＋チェックリストのスクロール領域 -->
         <div class="editor-body">
-          <!-- 本文エリア -->
-          <textarea id="memo-content" class="paper-plain" placeholder="ここにメモを入力してください..."></textarea>
+          <!-- 本文エリア（リッチテキスト対応） -->
+          <div id="memo-content" class="rich-editor paper-plain" contenteditable="true" data-placeholder="ここにメモを入力してください..."></div>
 
           <!-- チェックリストエリア -->
           <section class="checklist-section">

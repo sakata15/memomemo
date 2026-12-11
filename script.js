@@ -23,11 +23,23 @@ const updatedAtEl = document.getElementById('updated-at');
 const memoFolderSelect = document.getElementById('memo-folder-select');
 const paperBtns = document.querySelectorAll('.paper-btn');
 
+// 文字装飾・蛍光ペン用DOM要素
+const boldBtn = document.getElementById('bold-btn');
+const textColorBtns = document.querySelectorAll('.text-dot');
+const markerBtns = document.querySelectorAll('.marker-dot');
+
 // チェックリスト用DOM要素
 const newCheckInput = document.getElementById('new-check-input');
 const addCheckBtn = document.getElementById('add-check-btn');
 const checklistItemsEl = document.getElementById('checklist-items');
 const checklistProgressEl = document.getElementById('checklist-progress');
+
+// HTMLを安全なテキストに変換（旧データの初期表示用）
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML.replace(/\n/g, '<br>');
+}
 
 // 初期化
 function init() {
@@ -36,7 +48,6 @@ function init() {
 
   if (savedMemos) {
     memos = JSON.parse(savedMemos);
-    // 既存メモにchecklistプロパティがなければ空配列を補完
     memos.forEach(m => {
       if (!Array.isArray(m.checklist)) m.checklist = [];
     });
@@ -187,6 +198,45 @@ function applyPaperStyle(style) {
   });
 }
 
+// --- 文字装飾・蛍光ペン処理 ---
+function applyFormat(command, value = null) {
+  if (!activeMemoId) return;
+  contentInput.focus();
+  document.execCommand('styleWithCSS', false, true);
+  document.execCommand(command, false, value);
+  updateActiveMemo();
+}
+
+// 太字
+boldBtn.addEventListener('mousedown', (e) => {
+  e.preventDefault(); // 選択範囲を解除させない
+  applyFormat('bold');
+});
+
+// 文字色変更
+textColorBtns.forEach(btn => {
+  btn.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    applyFormat('foreColor', btn.dataset.color);
+  });
+});
+
+// 蛍光ペン（背景ハイライト）
+markerBtns.forEach(btn => {
+  btn.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    const bg = btn.dataset.bg;
+    applyFormat('hiliteColor', bg);
+  });
+});
+
+// 外部からテキストを貼り付けたときに余計な背景色やフォントが混ざるのを防ぐ
+contentInput.addEventListener('paste', (e) => {
+  e.preventDefault();
+  const text = (e.clipboardData || window.clipboardData).getData('text/plain');
+  document.execCommand('insertText', false, text);
+});
+
 // チェックリストの描画
 function renderChecklist(memo) {
   checklistItemsEl.innerHTML = '';
@@ -200,14 +250,12 @@ function renderChecklist(memo) {
     const li = document.createElement('li');
     li.className = `check-item ${item.done ? 'done' : ''}`;
 
-    // 〇ボタン
     const circleBtn = document.createElement('button');
     circleBtn.type = 'button';
     circleBtn.className = 'check-circle';
     circleBtn.setAttribute('aria-label', item.done ? '未完了に戻す' : '完了にする');
     circleBtn.onclick = () => toggleCheckItem(item.id);
 
-    // テキスト（クリックして直接編集可能）
     const textInput = document.createElement('input');
     textInput.type = 'text';
     textInput.className = 'check-text';
@@ -219,7 +267,6 @@ function renderChecklist(memo) {
       renderList(searchInput.value);
     };
 
-    // 削除ボタン
     const delBtn = document.createElement('button');
     delBtn.type = 'button';
     delBtn.className = 'check-del-btn';
@@ -294,7 +341,6 @@ function deleteCheckItem(itemId) {
 
 addCheckBtn.addEventListener('click', addCheckItem);
 newCheckInput.addEventListener('keydown', (e) => {
-  // 日本語変換中のEnterでは追加しない
   if (e.key === 'Enter' && !e.isComposing) {
     e.preventDefault();
     addCheckItem();
@@ -317,8 +363,8 @@ function renderList(filterText = '') {
       memo.checklist.some(item => item.text.toLowerCase().includes(keyword));
 
     return (
-      memo.title.toLowerCase().includes(keyword) ||
-      memo.content.toLowerCase().includes(keyword) ||
+      (memo.title || '').toLowerCase().includes(keyword) ||
+      (memo.content || '').toLowerCase().includes(keyword) ||
       inChecklist
     );
   });
@@ -345,8 +391,9 @@ function renderList(filterText = '') {
     const preview = document.createElement('div');
     preview.className = 'memo-item-preview';
     const checkCount = Array.isArray(memo.checklist) ? memo.checklist.length : 0;
-    if (memo.content) {
-      preview.textContent = memo.content;
+    const plainText = (memo.content || '').trim();
+    if (plainText) {
+      preview.textContent = plainText;
     } else if (checkCount > 0) {
       const done = memo.checklist.filter(i => i.done).length;
       preview.textContent = `☑️ リスト (${done}/${checkCount})`;
@@ -368,8 +415,15 @@ function selectMemo(id) {
   if (memo) {
     editorContainer.classList.remove('hidden');
     emptyState.classList.add('hidden');
-    titleInput.value = memo.title;
-    contentInput.value = memo.content;
+    titleInput.value = memo.title || '';
+
+    // 装飾HTMLがあれば復元し、旧バージョンデータの場合はテキストから変換
+    if (typeof memo.contentHtml === 'string') {
+      contentInput.innerHTML = memo.contentHtml;
+    } else {
+      contentInput.innerHTML = memo.content ? escapeHtml(memo.content) : '';
+    }
+
     updatedAtEl.textContent = `最終更新: ${memo.updatedAt}`;
     memoFolderSelect.value = memo.folderId || '';
     applyPaperStyle(memo.paperStyle || 'plain');
@@ -393,6 +447,7 @@ addBtn.addEventListener('click', () => {
     id: Date.now().toString(),
     title: '',
     content: '',
+    contentHtml: '',
     folderId: initialFolderId,
     paperStyle: 'plain',
     checklist: [],
@@ -410,7 +465,12 @@ function updateActiveMemo() {
   const memo = memos.find(m => m.id === activeMemoId);
   if (memo) {
     memo.title = titleInput.value;
-    memo.content = contentInput.value;
+    // 完全に空になったときは<br>だけ残る現象を防いでプレースホルダーを表示させる
+    if (contentInput.innerHTML === '<br>') {
+      contentInput.innerHTML = '';
+    }
+    memo.contentHtml = contentInput.innerHTML;
+    memo.content = contentInput.innerText || '';
     touchUpdatedAt(memo);
     saveToStorage();
     renderList(searchInput.value);
@@ -467,7 +527,7 @@ exportBtn.addEventListener('click', () => {
     return;
   }
   const exportPayload = {
-    version: 2,
+    version: 3,
     folders: folders,
     memos: memos
   };
@@ -510,7 +570,6 @@ importFileInput.addEventListener('change', (e) => {
         return;
       }
 
-      // 読み込んだデータにもchecklist配列を保証
       importedMemos.forEach(m => {
         if (!Array.isArray(m.checklist)) m.checklist = [];
       });
