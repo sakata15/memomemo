@@ -1,22 +1,33 @@
 // 状態管理
 let memos = [];
 let folders = []; // { id: string, name: string }
+let passcodeHash = ''; // 共通パスコード（SHA-256ハッシュ）
 let activeMemoId = null;
 let selectedFolderId = 'all'; // 'all' | 'uncategorized' | フォルダID
+const unlockedSessionIds = new Set(); // 現在のセッションでロック解除済みのメモID
 
 // DOM要素の取得
 const memoListEl = document.getElementById('memo-list');
 const folderListEl = document.getElementById('folder-list');
 const addBtn = document.getElementById('add-btn');
+const passcodeSettingBtn = document.getElementById('passcode-setting-btn');
 const addFolderBtn = document.getElementById('add-folder-btn');
 const deleteBtn = document.getElementById('delete-btn');
+const lockToggleBtn = document.getElementById('lock-toggle-btn');
+const relockBtn = document.getElementById('relock-btn');
 const exportBtn = document.getElementById('export-btn');
 const importBtn = document.getElementById('import-btn');
 const importFileInput = document.getElementById('import-file');
 const searchInput = document.getElementById('search-input');
 
 const editorContainer = document.getElementById('editor-container');
+const lockedScreen = document.getElementById('locked-screen');
+const lockedMemoTitleEl = document.getElementById('locked-memo-title');
+const unlockForm = document.getElementById('unlock-form');
+const unlockInput = document.getElementById('unlock-input');
+const unlockError = document.getElementById('unlock-error');
 const emptyState = document.getElementById('empty-state');
+
 const titleInput = document.getElementById('memo-title');
 const contentInput = document.getElementById('memo-content');
 const updatedAtEl = document.getElementById('updated-at');
@@ -34,7 +45,56 @@ const addCheckBtn = document.getElementById('add-check-btn');
 const checklistItemsEl = document.getElementById('checklist-items');
 const checklistProgressEl = document.getElementById('checklist-progress');
 
-// HTMLを安全なテキストに変換（旧データの初期表示用）
+// パスコードをSHA-256ハッシュに変換
+async function hashPasscode(code) {
+  const normalized = String(code).trim();
+  if (window.crypto && window.crypto.subtle) {
+    const encoder = new TextEncoder();
+    const data = encoder.encode('memomo-salt-' + normalized);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  // フォールバック
+  return btoa(encodeURIComponent('memomo-salt-' + normalized));
+}
+
+// 共通パスコードの新規設定ダイアログ
+async function setupNewPasscode() {
+  const first = prompt('ロック用の共通パスコード（4桁以上の数字や合言葉）を設定してください:');
+  if (!first || !first.trim()) return false;
+  if (first.trim().length < 4) {
+    alert('4文字以上で設定してください。');
+    return false;
+  }
+  const second = prompt('確認のため、もう一度同じパスコードを入力してください:');
+  if (first.trim() !== (second || '').trim()) {
+    alert('パスコードが一致しませんでした。もう一度お試しください。');
+    return false;
+  }
+  passcodeHash = await hashPasscode(first.trim());
+  saveToStorage();
+  alert('パスコードを設定しました！');
+  return true;
+}
+
+// 共通パスコードの変更・確認ダイアログ
+passcodeSettingBtn.addEventListener('click', async () => {
+  if (!passcodeHash) {
+    await setupNewPasscode();
+    return;
+  }
+  const current = prompt('現在のパスコードを入力してください（変更する場合）:');
+  if (!current) return;
+  const currentHash = await hashPasscode(current);
+  if (currentHash !== passcodeHash) {
+    alert('現在のパスコードが違います。');
+    return;
+  }
+  await setupNewPasscode();
+});
+
+// HTMLを安全なテキストに変換
 function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = text;
@@ -45,12 +105,14 @@ function escapeHtml(text) {
 function init() {
   const savedMemos = localStorage.getItem('pastel_memos');
   const savedFolders = localStorage.getItem('pastel_folders');
+  passcodeHash = localStorage.getItem('memomo_passcode_hash') || '';
 
   if (savedMemos) {
     try {
       memos = JSON.parse(savedMemos);
       memos.forEach(m => {
         if (!Array.isArray(m.checklist)) m.checklist = [];
+        m.isLocked = Boolean(m.isLocked);
       });
     } catch (e) {
       memos = [];
@@ -79,6 +141,7 @@ function init() {
 function saveToStorage() {
   localStorage.setItem('pastel_memos', JSON.stringify(memos));
   localStorage.setItem('pastel_folders', JSON.stringify(folders));
+  localStorage.setItem('memomo_passcode_hash', passcodeHash);
 }
 
 // フォルダ名を取得するヘルパー
@@ -205,6 +268,75 @@ function applyPaperStyle(style) {
     btn.classList.toggle('active', btn.dataset.style === validStyle);
   });
 }
+
+// ロックボタンの表示状態更新
+function updateLockButtons(memo) {
+  if (!memo) return;
+  if (memo.isLocked) {
+    lockToggleBtn.textContent = '🔓 ロック設定を解除';
+    lockToggleBtn.classList.add('is-locked');
+    relockBtn.classList.remove('hidden');
+  } else {
+    lockToggleBtn.textContent = '🔒 ロックする';
+    lockToggleBtn.classList.remove('is-locked');
+    relockBtn.classList.add('hidden');
+  }
+}
+
+// ワンタップロック切り替え
+lockToggleBtn.addEventListener('click', async () => {
+  if (!activeMemoId) return;
+  const memo = memos.find(m => m.id === activeMemoId);
+  if (!memo) return;
+
+  if (!memo.isLocked) {
+    // ロックをかける
+    if (!passcodeHash) {
+      const ok = await setupNewPasscode();
+      if (!ok) return;
+    }
+    memo.isLocked = true;
+    unlockedSessionIds.delete(memo.id); // 即座にロック画面に切り替える
+    saveToStorage();
+    selectMemo(memo.id);
+  } else {
+    // ロック設定そのものを解除する（すでに画面が開いている＝パスコード認証済み）
+    if (confirm('このメモのロック設定を完全に解除しますか？')) {
+      memo.isLocked = false;
+      unlockedSessionIds.delete(memo.id);
+      saveToStorage();
+      updateLockButtons(memo);
+      renderList(searchInput.value);
+    }
+  }
+});
+
+// 再ロックボタン（設定は残したまま今すぐ鍵を閉める）
+relockBtn.addEventListener('click', () => {
+  if (!activeMemoId) return;
+  unlockedSessionIds.delete(activeMemoId);
+  selectMemo(activeMemoId);
+});
+
+// ロック画面でのパスコード送信処理
+unlockForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!activeMemoId) return;
+  const entered = unlockInput.value;
+  if (!entered) return;
+
+  const enteredHash = await hashPasscode(entered);
+  if (enteredHash === passcodeHash) {
+    unlockError.classList.add('hidden');
+    unlockInput.value = '';
+    unlockedSessionIds.add(activeMemoId);
+    selectMemo(activeMemoId);
+  } else {
+    unlockError.classList.remove('hidden');
+    unlockInput.value = '';
+    unlockInput.focus();
+  }
+});
 
 // --- 文字装飾・蛍光ペン処理 ---
 function applyFormat(command, value = null) {
@@ -358,6 +490,13 @@ function renderList(filterText = '') {
     }
 
     const keyword = filterText.toLowerCase();
+    if (!keyword) return true;
+
+    // ロック中のメモは検索で中身がヒットしないようにタイトルのみ対象
+    if (memo.isLocked && !unlockedSessionIds.has(memo.id)) {
+      return (memo.title || '').toLowerCase().includes(keyword);
+    }
+
     const inChecklist = Array.isArray(memo.checklist) &&
       memo.checklist.some(item => (item.text || '').toLowerCase().includes(keyword));
 
@@ -378,7 +517,8 @@ function renderList(filterText = '') {
 
     const title = document.createElement('div');
     title.className = 'memo-item-title';
-    title.textContent = memo.title || '無題のメモ';
+    const lockPrefix = memo.isLocked ? '🔒 ' : '';
+    title.textContent = lockPrefix + (memo.title || '無題のメモ');
 
     const badge = document.createElement('span');
     badge.className = 'memo-item-badge';
@@ -389,15 +529,20 @@ function renderList(filterText = '') {
 
     const preview = document.createElement('div');
     preview.className = 'memo-item-preview';
-    const checkCount = Array.isArray(memo.checklist) ? memo.checklist.length : 0;
-    const plainText = (memo.content || '').trim();
-    if (plainText) {
-      preview.textContent = plainText;
-    } else if (checkCount > 0) {
-      const done = memo.checklist.filter(i => i.done).length;
-      preview.textContent = `☑️ リスト (${done}/${checkCount})`;
+
+    if (memo.isLocked && !unlockedSessionIds.has(memo.id)) {
+      preview.textContent = '🔒 ロックされたメモ';
     } else {
-      preview.textContent = '内容なし';
+      const checkCount = Array.isArray(memo.checklist) ? memo.checklist.length : 0;
+      const plainText = (memo.content || '').trim();
+      if (plainText) {
+        preview.textContent = plainText;
+      } else if (checkCount > 0) {
+        const done = memo.checklist.filter(i => i.done).length;
+        preview.textContent = `☑️ リスト (${done}/${checkCount})`;
+      } else {
+        preview.textContent = '内容なし';
+      }
     }
 
     li.appendChild(topRow);
@@ -406,30 +551,52 @@ function renderList(filterText = '') {
   });
 }
 
-// メモの選択
+// メモの選択（別のメモに移動したら前のロック解除状態を自動クリア）
 function selectMemo(id) {
+  if (activeMemoId && activeMemoId !== id) {
+    unlockedSessionIds.delete(activeMemoId);
+  }
   activeMemoId = id;
   const memo = memos.find(m => m.id === id);
 
-  if (memo) {
-    editorContainer.classList.remove('hidden');
-    emptyState.classList.add('hidden');
-    titleInput.value = memo.title || '';
-
-    if (typeof memo.contentHtml === 'string') {
-      contentInput.innerHTML = memo.contentHtml;
-    } else {
-      contentInput.innerHTML = memo.content ? escapeHtml(memo.content) : '';
-    }
-
-    updatedAtEl.textContent = `最終更新: ${memo.updatedAt || '-'}`;
-    memoFolderSelect.value = memo.folderId || '';
-    applyPaperStyle(memo.paperStyle || 'plain');
-    renderChecklist(memo);
-  } else {
+  if (!memo) {
     editorContainer.classList.add('hidden');
+    lockedScreen.classList.add('hidden');
     emptyState.classList.remove('hidden');
+    renderList(searchInput.value);
+    return;
   }
+
+  emptyState.classList.add('hidden');
+
+  // ロック中で、まだ解除されていない場合
+  if (memo.isLocked && !unlockedSessionIds.has(memo.id)) {
+    editorContainer.classList.add('hidden');
+    lockedScreen.classList.remove('hidden');
+    lockedMemoTitleEl.textContent = memo.title || '無題のメモ';
+    unlockError.classList.add('hidden');
+    unlockInput.value = '';
+    renderList(searchInput.value);
+    setTimeout(() => unlockInput.focus(), 50);
+    return;
+  }
+
+  // 通常表示（または解除済み）
+  lockedScreen.classList.add('hidden');
+  editorContainer.classList.remove('hidden');
+  titleInput.value = memo.title || '';
+
+  if (typeof memo.contentHtml === 'string') {
+    contentInput.innerHTML = memo.contentHtml;
+  } else {
+    contentInput.innerHTML = memo.content ? escapeHtml(memo.content) : '';
+  }
+
+  updatedAtEl.textContent = `最終更新: ${memo.updatedAt || '-'}`;
+  memoFolderSelect.value = memo.folderId || '';
+  applyPaperStyle(memo.paperStyle || 'plain');
+  updateLockButtons(memo);
+  renderChecklist(memo);
   renderList(searchInput.value);
 }
 
@@ -449,6 +616,7 @@ addBtn.addEventListener('click', () => {
     folderId: initialFolderId,
     paperStyle: 'plain',
     checklist: [],
+    isLocked: false,
     updatedAt: now
   };
   memos.unshift(newMemo);
@@ -505,6 +673,7 @@ paperBtns.forEach(btn => {
 deleteBtn.addEventListener('click', () => {
   if (!activeMemoId) return;
   if (confirm('このメモを削除しますか？')) {
+    unlockedSessionIds.delete(activeMemoId);
     memos = memos.filter(m => m.id !== activeMemoId);
     activeMemoId = null;
     saveToStorage();
@@ -517,14 +686,15 @@ searchInput.addEventListener('input', (e) => {
   renderList(e.target.value);
 });
 
-// --- JSON書き出し機能 ---
+// --- JSON書き出し機能（ロック情報・パスコード含む） ---
 exportBtn.addEventListener('click', () => {
   if (memos.length === 0 && folders.length === 0) {
     alert('書き出すデータがありません。');
     return;
   }
   const exportPayload = {
-    version: 3,
+    version: 4,
+    passcodeHash: passcodeHash,
     folders: folders,
     memos: memos
   };
@@ -541,9 +711,9 @@ exportBtn.addEventListener('click', () => {
   URL.revokeObjectURL(url);
 });
 
-// --- JSON読み込み機能（スマホ・iOS対応強化版） ---
+// --- JSON読み込み機能 ---
 importBtn.addEventListener('click', () => {
-  importFileInput.value = ''; // 同じファイルを再選択できるように先にリセット
+  importFileInput.value = '';
   importFileInput.click();
 });
 
@@ -554,28 +724,28 @@ importFileInput.addEventListener('change', (e) => {
   const reader = new FileReader();
   reader.onload = (event) => {
     try {
-      // スマホ経由で付きやすいBOM（目に見えない先頭文字）を除去
       const rawText = (event.target.result || '').replace(/^\uFEFF/, '').trim();
       if (!rawText) {
-        alert('ファイルの中身が空です。iCloud Driveなどにダウンロードが完了しているか確認してください。');
+        alert('ファイルの中身が空です。ダウンロードが完了しているか確認してください。');
         return;
       }
 
       const parsed = JSON.parse(rawText);
       let importedMemos = [];
       let importedFolders = [];
+      let importedPasscodeHash = '';
 
       if (Array.isArray(parsed)) {
         importedMemos = parsed;
       } else if (parsed && Array.isArray(parsed.memos)) {
         importedMemos = parsed.memos;
         importedFolders = Array.isArray(parsed.folders) ? parsed.folders : [];
+        importedPasscodeHash = parsed.passcodeHash || '';
       } else {
         alert('無効なJSONフォーマットです。');
         return;
       }
 
-      // 各メモのデータを安全な形に整える
       importedMemos = importedMemos.map((m, idx) => ({
         id: String(m.id || `${Date.now()}-${idx}`),
         title: m.title || '',
@@ -584,6 +754,7 @@ importFileInput.addEventListener('change', (e) => {
         folderId: m.folderId || '',
         paperStyle: m.paperStyle || 'plain',
         checklist: Array.isArray(m.checklist) ? m.checklist : [],
+        isLocked: Boolean(m.isLocked),
         updatedAt: m.updatedAt || new Date().toLocaleString('ja-JP')
       }));
 
@@ -595,14 +766,29 @@ importFileInput.addEventListener('change', (e) => {
           }
         });
 
-        const existingMemoIds = new Set(memos.map(m => String(m.id)));
-        const newMemos = importedMemos.filter(m => !existingMemoIds.has(m.id));
+        const existingSignatures = new Set(
+          memos.map(m => `${m.title}|${m.content}|${m.updatedAt}`)
+        );
+        const newMemos = importedMemos
+          .filter(m => !existingSignatures.has(`${m.title}|${m.content}|${m.updatedAt}`))
+          .map((m, i) => ({
+            ...m,
+            id: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`
+          }));
+
         memos = [...newMemos, ...memos];
+        if (!passcodeHash && importedPasscodeHash) {
+          passcodeHash = importedPasscodeHash;
+        }
       } else {
         folders = importedFolders.map(f => ({ id: String(f.id), name: f.name || '無題フォルダ' }));
         memos = importedMemos;
+        if (importedPasscodeHash) {
+          passcodeHash = importedPasscodeHash;
+        }
       }
 
+      unlockedSessionIds.clear();
       saveToStorage();
       selectedFolderId = 'all';
       activeMemoId = null;

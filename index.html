@@ -18,7 +18,10 @@
     <aside class="sidebar">
       <div class="sidebar-header">
         <h1>🌸 memomo</h1>
-        <button id="add-btn" class="btn primary-btn">＋ 新規メモ</button>
+        <div class="header-actions">
+          <button id="passcode-setting-btn" class="icon-btn" title="ロック用パスコードの設定・変更">🔑</button>
+          <button id="add-btn" class="btn primary-btn">＋ 新規メモ</button>
+        </div>
       </div>
 
       <!-- JSON書き出し・読み込みボタン -->
@@ -48,10 +51,29 @@
 
     <!-- 右側：エディタエリア -->
     <main class="editor-area">
+      <!-- ロック解除待ち画面 -->
+      <div id="locked-screen" class="locked-screen hidden">
+        <div class="locked-card">
+          <div class="locked-icon">🔒</div>
+          <h2 id="locked-memo-title">ロックされたメモ</h2>
+          <p class="locked-desc">このメモを表示するにはパスコードを入力してください。</p>
+          <form id="unlock-form" class="unlock-form">
+            <input type="password" id="unlock-input" inputmode="numeric" placeholder="パスコードを入力..." autocomplete="off">
+            <button type="submit" class="btn primary-btn">ロック解除</button>
+          </form>
+          <p id="unlock-error" class="unlock-error hidden">パスコードが違います</p>
+        </div>
+      </div>
+
+      <!-- 通常エディタ画面 -->
       <div id="editor-container" class="editor-container hidden">
         <div class="editor-header">
           <input type="text" id="memo-title" placeholder="タイトルを入力...">
-          <button id="delete-btn" class="btn danger-btn">削除</button>
+          <div class="editor-header-btns">
+            <button type="button" id="relock-btn" class="btn secondary-btn hidden" title="今すぐ再びロックする">🔒 再ロック</button>
+            <button type="button" id="lock-toggle-btn" class="btn secondary-btn" title="メモのロック設定・解除">🔓 ロック</button>
+            <button type="button" id="delete-btn" class="btn danger-btn">削除</button>
+          </div>
         </div>
 
         <!-- ツールバー（更新日時・フォルダ選択・背景スタイル切り替え） -->

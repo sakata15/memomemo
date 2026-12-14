@@ -53,6 +53,12 @@ body {
   color: var(--text-main);
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* ボタン共通 */
 .btn {
   border: none;
@@ -87,6 +93,12 @@ body {
 
 .secondary-btn:hover {
   background-color: var(--bg-hover);
+}
+
+.secondary-btn.is-locked {
+  background-color: var(--bg-active);
+  border-color: var(--accent-color);
+  color: var(--text-main);
 }
 
 .danger-btn {
@@ -129,8 +141,8 @@ body {
   border: 1px solid var(--border-color);
   color: var(--accent-color);
   border-radius: 6px;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   font-weight: bold;
   cursor: pointer;
   display: flex;
@@ -284,16 +296,88 @@ body {
   display: none !important;
 }
 
+/* ロック画面 */
+.locked-screen {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+}
+
+.locked-card {
+  background-color: #FFFCFD;
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 32px 28px;
+  max-width: 360px;
+  width: 100%;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(232, 141, 158, 0.12);
+}
+
+.locked-icon {
+  font-size: 2.5rem;
+  margin-bottom: 10px;
+}
+
+.locked-card h2 {
+  font-size: 1.15rem;
+  margin-bottom: 8px;
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.locked-desc {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 18px;
+  line-height: 1.5;
+}
+
+.unlock-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unlock-form input {
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-size: 16px;
+  text-align: center;
+  letter-spacing: 0.15em;
+  outline: none;
+}
+
+.unlock-form input:focus {
+  border-color: var(--accent-color);
+  background-color: #fff;
+}
+
+.unlock-error {
+  margin-top: 10px;
+  font-size: 0.85rem;
+  color: var(--danger-color);
+  font-weight: bold;
+}
+
 .editor-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 12px;
   margin-bottom: 10px;
 }
 
 #memo-title {
   flex: 1;
+  min-width: 160px;
   font-size: 1.4rem;
   font-weight: bold;
   border: none;
@@ -306,6 +390,12 @@ body {
 
 #memo-title:focus {
   border-bottom-color: var(--accent-color);
+}
+
+.editor-header-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* ツールバー */
@@ -448,7 +538,7 @@ body {
 }
 
 .marker-dot {
-  border-radius: 6px; /* 蛍光ペンは少し四角いチップに */
+  border-radius: 6px;
 }
 
 .clear-dot {
@@ -484,7 +574,6 @@ body {
   background-attachment: local;
 }
 
-/* 空のときのプレースホルダー表示 */
 .rich-editor:empty::before {
   content: attr(data-placeholder);
   color: var(--text-muted);
@@ -611,7 +700,6 @@ body {
   content: "✓";
 }
 
-/* リスト項目のテキスト */
 .check-text {
   flex: 1;
   border: none;
@@ -627,7 +715,6 @@ body {
   color: var(--text-muted);
 }
 
-/* リスト項目削除ボタン */
 .check-del-btn {
   border: none;
   background: transparent;
