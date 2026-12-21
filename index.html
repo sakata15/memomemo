@@ -86,6 +86,7 @@
         <div class="editor-header">
           <input type="text" id="memo-title" placeholder="タイトルを入力...">
           <div class="editor-header-btns">
+            <button type="button" id="export-txt-btn" class="btn secondary-btn" title="テキストファイル(.txt)で出力">📄 TXT</button>
             <button type="button" id="relock-btn" class="btn secondary-btn hidden" title="今すぐ再びロックする">🔒 再ロック</button>
             <button type="button" id="lock-toggle-btn" class="btn secondary-btn" title="メモのロック設定・解除">🔒 ロックする</button>
             <button type="button" id="delete-btn" class="btn danger-btn">削除</button>
@@ -119,7 +120,7 @@
 
           <span class="toolbar-divider"></span>
 
-          <!-- 文字色（オレンジを追加） -->
+          <!-- 文字色（オレンジを含む） -->
           <div class="color-group" title="文字色">
             <span class="group-label">A</span>
             <button type="button" class="color-dot text-dot" data-color="#4A3B3E" style="background-color: #4A3B3E;" title="標準（ダークブラウン）"></button>

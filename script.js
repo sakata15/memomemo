@@ -20,6 +20,7 @@ const addBtn = document.getElementById('add-btn');
 const passcodeSettingBtn = document.getElementById('passcode-setting-btn');
 const addFolderBtn = document.getElementById('add-folder-btn');
 const deleteBtn = document.getElementById('delete-btn');
+const exportTxtBtn = document.getElementById('export-txt-btn');
 const lockToggleBtn = document.getElementById('lock-toggle-btn');
 const relockBtn = document.getElementById('relock-btn');
 const exportBtn = document.getElementById('export-btn');
@@ -656,7 +657,6 @@ function selectMemo(id) {
   if (activeMemoId && activeMemoId !== id) {
     unlockedSessionIds.delete(activeMemoId);
   }
-  // メモ切り替え時に検索ハイライトをリセット
   inMemoSearchInput.value = '';
   clearHighlights();
 
@@ -737,7 +737,6 @@ function updateActiveMemo() {
     if (contentInput.innerHTML === '<br>') {
       contentInput.innerHTML = '';
     }
-    // 保存時は検索ハイライト用の<mark>タグを除いたHTMLを保存する
     const clone = contentInput.cloneNode(true);
     clone.querySelectorAll('mark.search-hit').forEach(mark => {
       mark.replaceWith(document.createTextNode(mark.textContent));
@@ -790,6 +789,48 @@ deleteBtn.addEventListener('click', () => {
 
 searchInput.addEventListener('input', (e) => {
   renderList(e.target.value);
+});
+
+// --- テキストファイル(.txt)出力機能（開いているメモを1件保存） ---
+exportTxtBtn.addEventListener('click', () => {
+  if (!activeMemoId) return;
+  const memo = memos.find(m => m.id === activeMemoId);
+  if (!memo) return;
+
+  const title = memo.title || '無題のメモ';
+  const lines = [];
+
+  lines.push(title);
+  lines.push(`最終更新: ${memo.updatedAt || '-'}`);
+  lines.push(`フォルダ: ${getFolderName(memo.folderId)}`);
+  lines.push('----------------------------------------');
+  lines.push('');
+
+  if (memo.content && memo.content.trim()) {
+    lines.push(memo.content);
+    lines.push('');
+  }
+
+  if (Array.isArray(memo.checklist) && memo.checklist.length > 0) {
+    lines.push('【チェックリスト】');
+    memo.checklist.forEach(item => {
+      const mark = item.done ? '[x]' : '[ ]';
+      lines.push(`${mark} ${item.text}`);
+    });
+    lines.push('');
+  }
+
+  const textData = lines.join('\n');
+  const blob = new Blob([textData], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+
+  const safeTitle = title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 40);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${safeTitle}.txt`;
+  a.click();
+
+  URL.revokeObjectURL(url);
 });
 
 // --- JSON書き出し機能 ---
