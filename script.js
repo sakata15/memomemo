@@ -4,9 +4,16 @@ let folders = []; // { id: string, name: string }
 let passcodeHash = ''; // 共通パスコード（SHA-256ハッシュ）
 let activeMemoId = null;
 let selectedFolderId = 'all'; // 'all' | 'uncategorized' | フォルダID
-const unlockedSessionIds = new Set(); // 現在のセッションでロック解除済みのメモID
+const unlockedSessionIds = new Set();
+
+// メモ内検索用
+let searchMatches = [];
+let currentMatchIndex = -1;
 
 // DOM要素の取得
+const appContainer = document.getElementById('app-container');
+const toggleSidebarBtn = document.getElementById('toggle-sidebar-btn');
+
 const memoListEl = document.getElementById('memo-list');
 const folderListEl = document.getElementById('folder-list');
 const addBtn = document.getElementById('add-btn');
@@ -19,6 +26,14 @@ const exportBtn = document.getElementById('export-btn');
 const importBtn = document.getElementById('import-btn');
 const importFileInput = document.getElementById('import-file');
 const searchInput = document.getElementById('search-input');
+
+// メモ内検索用DOM要素
+const inMemoSearchWrap = document.getElementById('in-memo-search-wrap');
+const inMemoSearchInput = document.getElementById('in-memo-search-input');
+const inMemoSearchCount = document.getElementById('in-memo-search-count');
+const searchPrevBtn = document.getElementById('search-prev-btn');
+const searchNextBtn = document.getElementById('search-next-btn');
+const searchClearBtn = document.getElementById('search-clear-btn');
 
 const editorContainer = document.getElementById('editor-container');
 const lockedScreen = document.getElementById('locked-screen');
@@ -45,6 +60,106 @@ const addCheckBtn = document.getElementById('add-check-btn');
 const checklistItemsEl = document.getElementById('checklist-items');
 const checklistProgressEl = document.getElementById('checklist-progress');
 
+// --- サイドバー開閉 ---
+toggleSidebarBtn.addEventListener('click', () => {
+  appContainer.classList.toggle('sidebar-hidden');
+  const isHidden = appContainer.classList.contains('sidebar-hidden');
+  localStorage.setItem('memomo_sidebar_hidden', isHidden ? '1' : '0');
+});
+
+// --- メモ内検索ハイライト処理 ---
+function clearHighlights() {
+  const marks = contentInput.querySelectorAll('mark.search-hit');
+  marks.forEach(mark => {
+    const parent = mark.parentNode;
+    if (parent) {
+      parent.replaceChild(document.createTextNode(mark.textContent), mark);
+      parent.normalize();
+    }
+  });
+  searchMatches = [];
+  currentMatchIndex = -1;
+  inMemoSearchCount.textContent = '';
+}
+
+function runInMemoSearch() {
+  clearHighlights();
+  const query = inMemoSearchInput.value.trim();
+  if (!query) return;
+
+  const queryLower = query.toLowerCase();
+  const walker = document.createTreeWalker(contentInput, NodeFilter.SHOW_TEXT, null);
+  const textNodes = [];
+  let node;
+  while ((node = walker.nextNode())) {
+    if (node.nodeValue && node.nodeValue.toLowerCase().includes(queryLower)) {
+      textNodes.push(node);
+    }
+  }
+
+  textNodes.forEach(textNode => {
+    const text = textNode.nodeValue;
+    const lowerText = text.toLowerCase();
+    const frag = document.createDocumentFragment();
+    let lastIndex = 0;
+    let idx = lowerText.indexOf(queryLower, lastIndex);
+
+    while (idx !== -1) {
+      if (idx > lastIndex) {
+        frag.appendChild(document.createTextNode(text.slice(lastIndex, idx)));
+      }
+      const mark = document.createElement('mark');
+      mark.className = 'search-hit';
+      mark.textContent = text.slice(idx, idx + query.length);
+      frag.appendChild(mark);
+      searchMatches.push(mark);
+
+      lastIndex = idx + query.length;
+      idx = lowerText.indexOf(queryLower, lastIndex);
+    }
+
+    if (lastIndex < text.length) {
+      frag.appendChild(document.createTextNode(text.slice(lastIndex)));
+    }
+    textNode.parentNode.replaceChild(frag, textNode);
+  });
+
+  if (searchMatches.length > 0) {
+    currentMatchIndex = 0;
+    focusSearchMatch(0);
+  } else {
+    inMemoSearchCount.textContent = '0件';
+  }
+}
+
+function focusSearchMatch(index) {
+  if (searchMatches.length === 0) return;
+  searchMatches.forEach(m => m.classList.remove('current'));
+  currentMatchIndex = (index + searchMatches.length) % searchMatches.length;
+  const target = searchMatches[currentMatchIndex];
+  target.classList.add('current');
+  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  inMemoSearchCount.textContent = `${currentMatchIndex + 1}/${searchMatches.length}`;
+}
+
+inMemoSearchInput.addEventListener('input', runInMemoSearch);
+inMemoSearchInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.isComposing) {
+    e.preventDefault();
+    if (e.shiftKey) {
+      focusSearchMatch(currentMatchIndex - 1);
+    } else {
+      focusSearchMatch(currentMatchIndex + 1);
+    }
+  }
+});
+searchNextBtn.addEventListener('click', () => focusSearchMatch(currentMatchIndex + 1));
+searchPrevBtn.addEventListener('click', () => focusSearchMatch(currentMatchIndex - 1));
+searchClearBtn.addEventListener('click', () => {
+  inMemoSearchInput.value = '';
+  clearHighlights();
+});
+
 // パスコードをSHA-256ハッシュに変換
 async function hashPasscode(code) {
   const normalized = String(code).trim();
@@ -55,7 +170,6 @@ async function hashPasscode(code) {
     const hashArray = Array.from(new Uint8Array(hashBuffer));
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
   }
-  // フォールバック
   return btoa(encodeURIComponent('memomo-salt-' + normalized));
 }
 
@@ -78,7 +192,6 @@ async function setupNewPasscode() {
   return true;
 }
 
-// 共通パスコードの変更・確認ダイアログ
 passcodeSettingBtn.addEventListener('click', async () => {
   if (!passcodeHash) {
     await setupNewPasscode();
@@ -94,7 +207,6 @@ passcodeSettingBtn.addEventListener('click', async () => {
   await setupNewPasscode();
 });
 
-// HTMLを安全なテキストに変換
 function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = text;
@@ -106,6 +218,10 @@ function init() {
   const savedMemos = localStorage.getItem('pastel_memos');
   const savedFolders = localStorage.getItem('pastel_folders');
   passcodeHash = localStorage.getItem('memomo_passcode_hash') || '';
+
+  if (localStorage.getItem('memomo_sidebar_hidden') === '1') {
+    appContainer.classList.add('sidebar-hidden');
+  }
 
   if (savedMemos) {
     try {
@@ -137,21 +253,18 @@ function init() {
   renderList();
 }
 
-// LocalStorageへ保存
 function saveToStorage() {
   localStorage.setItem('pastel_memos', JSON.stringify(memos));
   localStorage.setItem('pastel_folders', JSON.stringify(folders));
   localStorage.setItem('memomo_passcode_hash', passcodeHash);
 }
 
-// フォルダ名を取得するヘルパー
 function getFolderName(folderId) {
   if (!folderId) return '未分類';
   const found = folders.find(f => f.id === folderId);
   return found ? found.name : '未分類';
 }
 
-// フォルダ一覧の描画
 function renderFolders() {
   folderListEl.innerHTML = '';
 
@@ -200,7 +313,6 @@ function renderFolders() {
   });
 }
 
-// エディタ内のフォルダ選択肢を更新
 function updateFolderSelectOptions() {
   memoFolderSelect.innerHTML = '';
 
@@ -217,7 +329,6 @@ function updateFolderSelectOptions() {
   });
 }
 
-// フォルダ新規作成
 addFolderBtn.addEventListener('click', () => {
   const name = prompt('新しいフォルダ名を入力してください:');
   if (!name || !name.trim()) return;
@@ -237,7 +348,6 @@ addFolderBtn.addEventListener('click', () => {
   }
 });
 
-// フォルダ削除
 function deleteFolder(folderId, folderName) {
   if (!confirm(`フォルダ「${folderName}」を削除しますか？\n（中のメモは消えず「未分類」になります）`)) return;
 
@@ -258,7 +368,6 @@ function deleteFolder(folderId, folderName) {
   renderList(searchInput.value);
 }
 
-// 用紙スタイル（無地・罫線・方眼）を適用
 function applyPaperStyle(style) {
   const validStyle = ['plain', 'lined', 'grid'].includes(style) ? style : 'plain';
   contentInput.classList.remove('paper-plain', 'paper-lined', 'paper-grid');
@@ -269,7 +378,6 @@ function applyPaperStyle(style) {
   });
 }
 
-// ロックボタンの表示状態更新
 function updateLockButtons(memo) {
   if (!memo) return;
   if (memo.isLocked) {
@@ -283,24 +391,21 @@ function updateLockButtons(memo) {
   }
 }
 
-// ワンタップロック切り替え
 lockToggleBtn.addEventListener('click', async () => {
   if (!activeMemoId) return;
   const memo = memos.find(m => m.id === activeMemoId);
   if (!memo) return;
 
   if (!memo.isLocked) {
-    // ロックをかける
     if (!passcodeHash) {
       const ok = await setupNewPasscode();
       if (!ok) return;
     }
     memo.isLocked = true;
-    unlockedSessionIds.delete(memo.id); // 即座にロック画面に切り替える
+    unlockedSessionIds.delete(memo.id);
     saveToStorage();
     selectMemo(memo.id);
   } else {
-    // ロック設定そのものを解除する（すでに画面が開いている＝パスコード認証済み）
     if (confirm('このメモのロック設定を完全に解除しますか？')) {
       memo.isLocked = false;
       unlockedSessionIds.delete(memo.id);
@@ -311,14 +416,12 @@ lockToggleBtn.addEventListener('click', async () => {
   }
 });
 
-// 再ロックボタン（設定は残したまま今すぐ鍵を閉める）
 relockBtn.addEventListener('click', () => {
   if (!activeMemoId) return;
   unlockedSessionIds.delete(activeMemoId);
   selectMemo(activeMemoId);
 });
 
-// ロック画面でのパスコード送信処理
 unlockForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!activeMemoId) return;
@@ -341,6 +444,7 @@ unlockForm.addEventListener('submit', async (e) => {
 // --- 文字装飾・蛍光ペン処理 ---
 function applyFormat(command, value = null) {
   if (!activeMemoId) return;
+  if (searchMatches.length > 0) clearHighlights();
   contentInput.focus();
   document.execCommand('styleWithCSS', false, true);
   document.execCommand(command, false, value);
@@ -372,7 +476,6 @@ contentInput.addEventListener('paste', (e) => {
   document.execCommand('insertText', false, text);
 });
 
-// チェックリストの描画
 function renderChecklist(memo) {
   checklistItemsEl.innerHTML = '';
   if (!memo) return;
@@ -478,7 +581,6 @@ newCheckInput.addEventListener('keydown', (e) => {
   }
 });
 
-// メモ一覧の描画
 function renderList(filterText = '') {
   memoListEl.innerHTML = '';
 
@@ -492,7 +594,6 @@ function renderList(filterText = '') {
     const keyword = filterText.toLowerCase();
     if (!keyword) return true;
 
-    // ロック中のメモは検索で中身がヒットしないようにタイトルのみ対象
     if (memo.isLocked && !unlockedSessionIds.has(memo.id)) {
       return (memo.title || '').toLowerCase().includes(keyword);
     }
@@ -551,17 +652,21 @@ function renderList(filterText = '') {
   });
 }
 
-// メモの選択（別のメモに移動したら前のロック解除状態を自動クリア）
 function selectMemo(id) {
   if (activeMemoId && activeMemoId !== id) {
     unlockedSessionIds.delete(activeMemoId);
   }
+  // メモ切り替え時に検索ハイライトをリセット
+  inMemoSearchInput.value = '';
+  clearHighlights();
+
   activeMemoId = id;
   const memo = memos.find(m => m.id === id);
 
   if (!memo) {
     editorContainer.classList.add('hidden');
     lockedScreen.classList.add('hidden');
+    inMemoSearchWrap.classList.add('hidden');
     emptyState.classList.remove('hidden');
     renderList(searchInput.value);
     return;
@@ -569,9 +674,9 @@ function selectMemo(id) {
 
   emptyState.classList.add('hidden');
 
-  // ロック中で、まだ解除されていない場合
   if (memo.isLocked && !unlockedSessionIds.has(memo.id)) {
     editorContainer.classList.add('hidden');
+    inMemoSearchWrap.classList.add('hidden');
     lockedScreen.classList.remove('hidden');
     lockedMemoTitleEl.textContent = memo.title || '無題のメモ';
     unlockError.classList.add('hidden');
@@ -581,9 +686,9 @@ function selectMemo(id) {
     return;
   }
 
-  // 通常表示（または解除済み）
   lockedScreen.classList.add('hidden');
   editorContainer.classList.remove('hidden');
+  inMemoSearchWrap.classList.remove('hidden');
   titleInput.value = memo.title || '';
 
   if (typeof memo.contentHtml === 'string') {
@@ -600,7 +705,6 @@ function selectMemo(id) {
   renderList(searchInput.value);
 }
 
-// 新規メモ作成
 addBtn.addEventListener('click', () => {
   const now = new Date().toLocaleString('ja-JP');
   const initialFolderId =
@@ -625,7 +729,6 @@ addBtn.addEventListener('click', () => {
   titleInput.focus();
 });
 
-// メモの編集（自動保存）
 function updateActiveMemo() {
   if (!activeMemoId) return;
   const memo = memos.find(m => m.id === activeMemoId);
@@ -634,8 +737,15 @@ function updateActiveMemo() {
     if (contentInput.innerHTML === '<br>') {
       contentInput.innerHTML = '';
     }
-    memo.contentHtml = contentInput.innerHTML;
-    memo.content = contentInput.innerText || '';
+    // 保存時は検索ハイライト用の<mark>タグを除いたHTMLを保存する
+    const clone = contentInput.cloneNode(true);
+    clone.querySelectorAll('mark.search-hit').forEach(mark => {
+      mark.replaceWith(document.createTextNode(mark.textContent));
+    });
+    clone.normalize();
+    memo.contentHtml = clone.innerHTML;
+    memo.content = clone.innerText || '';
+
     touchUpdatedAt(memo);
     saveToStorage();
     renderList(searchInput.value);
@@ -645,7 +755,6 @@ function updateActiveMemo() {
 titleInput.addEventListener('input', updateActiveMemo);
 contentInput.addEventListener('input', updateActiveMemo);
 
-// フォルダ変更イベント
 memoFolderSelect.addEventListener('change', (e) => {
   if (!activeMemoId) return;
   const memo = memos.find(m => m.id === activeMemoId);
@@ -656,7 +765,6 @@ memoFolderSelect.addEventListener('change', (e) => {
   }
 });
 
-// 背景スタイル（無地・罫線・方眼）変更イベント
 paperBtns.forEach(btn => {
   btn.addEventListener('click', () => {
     if (!activeMemoId) return;
@@ -669,7 +777,6 @@ paperBtns.forEach(btn => {
   });
 });
 
-// メモの削除
 deleteBtn.addEventListener('click', () => {
   if (!activeMemoId) return;
   if (confirm('このメモを削除しますか？')) {
@@ -681,12 +788,11 @@ deleteBtn.addEventListener('click', () => {
   }
 });
 
-// 検索機能
 searchInput.addEventListener('input', (e) => {
   renderList(e.target.value);
 });
 
-// --- JSON書き出し機能（ロック情報・パスコード含む） ---
+// --- JSON書き出し機能 ---
 exportBtn.addEventListener('click', () => {
   if (memos.length === 0 && folders.length === 0) {
     alert('書き出すデータがありません。');

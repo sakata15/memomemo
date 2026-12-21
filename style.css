@@ -34,11 +34,25 @@ body {
 /* サイドバー */
 .sidebar {
   width: 300px;
+  min-width: 300px;
   background-color: var(--bg-sidebar);
   border-right: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
   padding: 20px;
+  transition: width 0.25s ease, min-width 0.25s ease, padding 0.25s ease, opacity 0.2s ease;
+  overflow: hidden;
+}
+
+/* サイドバーを隠した状態 */
+.app-container.sidebar-hidden .sidebar {
+  width: 0;
+  min-width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-right: none;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .sidebar-header {
@@ -51,6 +65,7 @@ body {
 .sidebar-header h1 {
   font-size: 1.2rem;
   color: var(--text-main);
+  white-space: nowrap;
 }
 
 .header-actions {
@@ -141,13 +156,15 @@ body {
   border: 1px solid var(--border-color);
   color: var(--accent-color);
   border-radius: 6px;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
+  font-size: 1rem;
   font-weight: bold;
   cursor: pointer;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .icon-btn:hover {
@@ -196,7 +213,7 @@ body {
   opacity: 1;
 }
 
-/* 検索ボックス */
+/* サイドバー全体検索ボックス */
 .search-box {
   margin-bottom: 12px;
 }
@@ -281,15 +298,97 @@ body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 24px 36px;
+  padding: 16px 36px 24px;
   background-color: var(--bg-main);
   overflow: hidden;
+  min-width: 0;
+}
+
+/* サイドバー開閉＆メモ内検索トップバー */
+.editor-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  min-height: 32px;
+}
+
+.in-memo-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background-color: #fff;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 3px 8px;
+  max-width: 340px;
+  width: 100%;
+}
+
+.in-memo-search:focus-within {
+  border-color: var(--accent-color);
+}
+
+.search-icon {
+  font-size: 0.85rem;
+  opacity: 0.7;
+}
+
+#in-memo-search-input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 14px;
+  min-width: 80px;
+}
+
+.search-count {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  padding: 0 4px;
+}
+
+.mini-nav-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mini-nav-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-main);
+}
+
+/* 検索ハイライト表示 */
+mark.search-hit {
+  background-color: #FFE4B5;
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+mark.search-hit.current {
+  background-color: #FFAD60;
+  color: #fff;
 }
 
 .editor-container {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
 }
 
 .hidden {
@@ -755,12 +854,16 @@ body {
   }
   .sidebar {
     width: 100%;
+    min-width: 100%;
     border-right: none;
     border-bottom: 1px solid var(--border-color);
     max-height: 50vh;
   }
+  .app-container.sidebar-hidden .sidebar {
+    display: none;
+  }
   .editor-area {
-    padding: 20px;
+    padding: 16px 20px 24px;
     min-height: 60vh;
     overflow: visible;
   }
@@ -769,5 +872,8 @@ body {
   }
   .rich-editor {
     min-height: 220px;
+  }
+  .in-memo-search {
+    max-width: none;
   }
 }
