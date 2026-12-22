@@ -61,6 +61,35 @@ const addCheckBtn = document.getElementById('add-check-btn');
 const checklistItemsEl = document.getElementById('checklist-items');
 const checklistProgressEl = document.getElementById('checklist-progress');
 
+// --- HTMLから改行を保ってプレーンテキストに変換するヘルパー ---
+function htmlToPlainText(html) {
+  if (!html) return '';
+  let text = html;
+
+  // 検索ハイライト用の<mark>タグがあれば中身だけ残す
+  text = text.replace(/<mark[^>]*>([\s\S]*?)<\/mark>/gi, '$1');
+
+  // 段落の区切り（div / p / li / br）を改行に変換
+  text = text.replace(/<br\s*\/?>/gi, '\n');
+  text = text.replace(/<\/(div|p|li|h[1-6])>/gi, '\n');
+  text = text.replace(/<(div|p|h[1-6])[^>]*>/gi, '');
+  text = text.replace(/<li[^>]*>/gi, '・');
+
+  // 残りのHTMLタグを除去
+  text = text.replace(/<[^>]+>/g, '');
+
+  // HTMLエンティティ（&nbsp; &lt; など）をデコード
+  const temp = document.createElement('textarea');
+  temp.innerHTML = text;
+  text = temp.value;
+
+  // ノーブレークスペースを通常スペースに
+  text = text.replace(/\u00A0/g, ' ');
+
+  // 末尾の余分な改行だけ軽く整える（空行・段落はそのまま保持）
+  return text.replace(/\n{3,}/g, '\n\n').replace(/\n+$/, '');
+}
+
 // --- サイドバー開閉 ---
 toggleSidebarBtn.addEventListener('click', () => {
   appContainer.classList.toggle('sidebar-hidden');
@@ -636,7 +665,7 @@ function renderList(filterText = '') {
       preview.textContent = '🔒 ロックされたメモ';
     } else {
       const checkCount = Array.isArray(memo.checklist) ? memo.checklist.length : 0;
-      const plainText = (memo.content || '').trim();
+      const plainText = (memo.content || '').replace(/\n+/g, ' ').trim();
       if (plainText) {
         preview.textContent = plainText;
       } else if (checkCount > 0) {
@@ -743,7 +772,8 @@ function updateActiveMemo() {
     });
     clone.normalize();
     memo.contentHtml = clone.innerHTML;
-    memo.content = clone.innerText || '';
+    // 改行・段落を保ったままプレーンテキストを保存
+    memo.content = htmlToPlainText(clone.innerHTML);
 
     touchUpdatedAt(memo);
     saveToStorage();
@@ -791,7 +821,7 @@ searchInput.addEventListener('input', (e) => {
   renderList(e.target.value);
 });
 
-// --- テキストファイル(.txt)出力機能（開いているメモを1件保存） ---
+// --- テキストファイル(.txt)出力機能（改行・段落を保持） ---
 exportTxtBtn.addEventListener('click', () => {
   if (!activeMemoId) return;
   const memo = memos.find(m => m.id === activeMemoId);
@@ -806,8 +836,13 @@ exportTxtBtn.addEventListener('click', () => {
   lines.push('----------------------------------------');
   lines.push('');
 
-  if (memo.content && memo.content.trim()) {
-    lines.push(memo.content);
+  // 保存済みHTMLから改行・段落を確実に復元（過去のメモにも対応）
+  const bodyText = typeof memo.contentHtml === 'string'
+    ? htmlToPlainText(memo.contentHtml)
+    : (memo.content || '');
+
+  if (bodyText.trim()) {
+    lines.push(...bodyText.split(/\r?\n/));
     lines.push('');
   }
 
@@ -820,7 +855,8 @@ exportTxtBtn.addEventListener('click', () => {
     lines.push('');
   }
 
-  const textData = lines.join('\n');
+  // CRLF(\r\n)＋BOM付きUTF-8で出力し、メモ帳などでも改行・文字化けなく表示
+  const textData = '\uFEFF' + lines.join('\r\n');
   const blob = new Blob([textData], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
 
